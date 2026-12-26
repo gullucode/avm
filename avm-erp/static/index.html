@@ -1,0 +1,38 @@
+<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>AVM FIRE SOLUTION ERP</title>
+<style>:root{color-scheme:light dark;--r:#b3261e}body{margin:0;font:14px system-ui}header{background:var(--r);color:#fff;padding:10px 16px;font-weight:700}
+#app{display:flex;flex-wrap:wrap}nav{width:170px;padding:8px}nav button{display:block;width:100%;text-align:left;margin:3px 0}main{flex:1;min-width:300px;padding:16px;overflow:auto}
+input,select,button{font:inherit;padding:6px;margin:3px}table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid #8886;padding:5px;text-align:left}td.n{text-align:right}</style>
+<header>AVM FIRE SOLUTION ERP</header><div id=app><nav></nav><main></main></div>
+<script>
+const $=s=>document.querySelector(s),M=$('main'),N=$('nav');let token=sessionStorage.t,D;
+const E=(t,p={},...k)=>{const e=Object.assign(document.createElement(t),p);e.append(...k);return e};
+const rs=p=>(p/100).toLocaleString('en-IN',{minimumFractionDigits:2});
+async function api(u,b){const r=await fetch('/api/'+u,{method:b?'POST':'GET',headers:{'content-type':'application/json','x-token':token||''},body:b&&JSON.stringify(b)});
+ if(!r.ok){const m=(await r.json().catch(()=>({}))).detail||'Request failed';if(r.status==401&&u!='login')login();alert(m);throw m}return u=='backup'?r.blob():r.json()}
+const inp=(ph,type='text')=>E('input',{placeholder:ph,type}),btn=(t,f)=>E('button',{textContent:t,onclick:f});
+const sel=a=>E('select',{},...a.map(([v,t])=>E('option',{value:v},t)));
+let table=(h,r)=>E('table',{},E('tr',{},...h.map(x=>E('th',{},x))),...r.map(x=>E('tr',{},...x.map(c=>E('td',{},c)))));
+const today=()=>new Date().toLocaleDateString('en-CA');
+function login(){N.replaceChildren();const n=inp('User name'),p=inp('Password (8+ characters)','password');
+ M.replaceChildren(E('h2',{},'Log in'),n,p,btn('Log in',async()=>{const r=await api('login',{name:n.value,password:p.value});token=sessionStorage.t=r.token;start()}),
+ btn('First run: create administrator',async()=>{await api('setup',{name:n.value,password:p.value});alert('Created. Now log in.')}))}
+async function start(){D=await api('data');N.replaceChildren(...Object.entries({'Voucher (F2)':voucher,'Day book':daybook,'Ledgers':ledgers,'Reports':reports,'Users':users,'Backup':backup}).map(([t,f])=>btn(t,f)));voucher()}
+function voucher(){const type=sel(['Payment','Receipt','Contra','Journal','Sales','Purchase','Debit Note','Credit Note'].map(x=>[x,x])),d=inp('','date'),nar=inp('Narration'),box=E('div');d.value=today();let uid=crypto.randomUUID();const rows=[];
+ const add=s=>{const k=sel([['1','Dr'],['-1','Cr']]),l=sel(D.ledgers.map(x=>[x.id,x.name])),a=inp('Amount','number');k.value=s;a.step='0.01';rows.push([k,l,a]);box.append(E('div',{},k,l,a))};add('1');add('-1');
+ M.replaceChildren(E('h2',{},'New voucher'),type,d,box,btn('Add line',()=>add('1')),nar,btn('Save voucher',async()=>{
+ const r=await api('vouchers',{uid,type:type.value,date:d.value,narration:nar.value,lines:rows.filter(x=>x[2].value).map(([k,l,a])=>[l.value,k.value=='1'?a.value:'-'+a.value])});alert('Saved '+r.number);D=await api('data');voucher()}))}
+function daybook(){M.replaceChildren(E('h2',{},'Day book (latest 200)'),table(['Date','Number','Type','Amount','Narration',''],D.vouchers.map(v=>[v.date,v.number,v.type,rs(v.total),v.narration,v.cancelled?'Cancelled':btn('Cancel',async()=>{const reason=prompt('Reason for cancelling?');if(reason){await api(`vouchers/${v.id}/cancel`,{reason});D=await api('data');daybook()}})])))}
+function ledgers(){const n=inp('Ledger name'),g=sel(D.groups.map(x=>[x.id,x.name])),o=inp('Opening (Dr +, Cr -)','number');
+ M.replaceChildren(E('h2',{},'Ledgers'),n,g,o,btn('Create ledger',async()=>{await api('ledgers',{name:n.value,group_id:g.value,opening:o.value});D=await api('data');ledgers()}),
+ table(['Name','Group','Opening'],D.ledgers.map(l=>[l.name,D.groups.find(x=>x.id==l.group_id).name,rs(l.opening)])))}
+async function reports(){const d=inp('','date'),out=E('div');d.value=today();const run=async()=>{const r=await api('reports?upto='+d.value);
+ out.replaceChildren(E('h3',{},'Trial balance'),table(['Ledger','Group','Debit','Credit'],[...r.trial.map(x=>[x.name,x.grp,x.bal>0?rs(x.bal):'',x.bal<0?rs(-x.bal):'']),['Total','',rs(r.debit),rs(r.credit)]]),
+ E('h3',{},'Profit and loss (this financial year)'),table(['Income','Expense','Net profit'],[[rs(r.income),rs(r.expense),rs(r.profit)]]),
+ E('h3',{},'Balance sheet'),table(['Assets','Liabilities','Accumulated profit','Opening difference'],[[rs(r.assets),rs(r.liabilities),rs(r.retained),rs(r.opening_difference)]]))};
+ M.replaceChildren(E('h2',{},'Reports'),d,btn('Show',run),out);run()}
+function users(){const n=inp('User name'),p=inp('Password','password'),r=sel([['accountant','Accountant'],['operator','Data entry operator'],['admin','Administrator']]);
+ M.replaceChildren(E('h2',{},'Add user'),n,p,r,btn('Add user',async()=>{await api('users',{name:n.value,password:p.value,role:r.value});alert('User added')}))}
+async function backup(){const b=await api('backup');E('a',{href:URL.createObjectURL(b),download:'avm-backup-'+today()+'.db'}).click()}
+onkeydown=e=>{if(e.key=='F2'&&D){e.preventDefault();voucher()}};
+</script>
+<script src="/gst.js"></script><script src="/v4.js"></script><script src="/v5.js"></script>
